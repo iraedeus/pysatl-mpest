@@ -200,6 +200,8 @@ class Scenario:
     """(weight, mu, sigma) of the true mixture without atoms."""
     make: Callable[[np.random.Generator], np.ndarray]
     scale: float = 1.0
+    dataset: str = ""
+    """Name of the data set; scenarios that differ only in ``k`` share it."""
 
 
 def _draw(rng: np.random.Generator, truth: tuple[tuple[float, float, float], ...], n: int) -> np.ndarray:
@@ -278,6 +280,77 @@ def scenarios(scale: float = 1.0) -> list[Scenario]:
         Scenario("S3", "S1 rounded to 0.1", 2, TWO_MODES, scaled(s3), scale),
         Scenario("S3k3", "S3 with k = 3", 3, TWO_MODES, scaled(s3), scale),
         Scenario("S4", "0.9 N(0, 1) + 0.1 N(3, 0.1): a real narrow component", 2, NARROW, scaled(s4), scale),
+    ]
+
+
+@dataclass(frozen=True)
+class Dataset:
+    """A data set of the final run: the true mixture and what is added to it."""
+
+    name: str
+    truth: tuple[tuple[float, float, float], ...]
+    n: int = 500
+    atom_count: int = 0
+    rounding: float | None = None
+
+    def make(self, rng: np.random.Generator, scale: float = 1.0) -> np.ndarray:
+        X = _draw(rng, self.truth, self.n)
+        if self.rounding is not None:
+            X = np.round(X / self.rounding) * self.rounding
+        if self.atom_count:
+            X = np.concatenate([X, np.full(self.atom_count, ATOM_VALUE)])
+        return X * scale
+
+
+DATASETS = {
+    d.name: d
+    for d in (
+        Dataset("two-modes", TWO_MODES),
+        Dataset("atom5", TWO_MODES, atom_count=5),
+        Dataset("atom25", TWO_MODES, atom_count=25),
+        Dataset("atom50", TWO_MODES, atom_count=50),
+        Dataset("rounded", TWO_MODES, rounding=0.1),
+        Dataset("narrow", NARROW),
+    )
+}
+
+FINAL_SCENARIOS = (
+    ("two-modes", 2),
+    ("atom25", 2),
+    ("rounded", 2),
+    ("narrow", 2),
+    ("narrow", 3),
+    ("atom5", 3),
+    ("atom25", 3),
+    ("atom50", 3),
+    ("rounded", 3),
+)
+"""(data set, k) of the final run."""
+
+
+def scenarios_final(scale: float = 1.0) -> list[Scenario]:
+    """Every data set of :data:`DATASETS` with the numbers of components of :data:`FINAL_SCENARIOS`."""
+
+    out = []
+    for name, k in FINAL_SCENARIOS:
+        d = DATASETS[name]
+        out.append(
+            Scenario(f"{name}-k{k}", f"{name}, k = {k}", k, d.truth, lambda rng, d=d: d.make(rng, scale), scale, name)
+        )
+    return out
+
+
+def variants_final(X: np.ndarray, k: int) -> list[Variant]:
+    """The variants of the final run: the width bound with three c, two B, C and D with r = 0.1."""
+
+    return [
+        width_bound(X),
+        width_bound(X, 1e-2),
+        width_bound(X, 1e-1),
+        additive(X, 1e-3),
+        additive(X, 3e-3),
+        conjugate_prior(X, k),
+        ratio_constraint(X, 0.1),
     ]
 
 

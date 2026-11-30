@@ -27,6 +27,8 @@ ROUNDS = {
               runs=[(s.name, 1.0) for s in em92.scenarios_round2()] + [("S2k3-25", 1e-5), ("S4k3", 1e-5)]),
     "3": dict(n_samples=30, n_starts=20, scenario_list=em92.scenarios_round2, variant_list=em92.variants_round3,
               runs=[(name, 1.0) for name in ("S4", "S4k3", "S2k3-25", "S2k3-50", "S3k3")]),
+    "final": dict(n_samples=30, n_starts=20, scenario_list=em92.scenarios_final, variant_list=em92.variants_final,
+                  runs=[(s.name, 1.0) for s in em92.scenarios_final()] + [("atom25-k3", 1e-5), ("narrow-k3", 1e-5)]),
 }
 
 
@@ -38,7 +40,8 @@ def run(round_name: str, scenario: str, scale: float) -> None:
             config["n_samples"], config["n_starts"], scale=scale, only=(scenario,),
             scenario_list=config["scenario_list"], variant_list=config["variant_list"],
         )
-    out = Path(__file__).parent / "results" / f"round{round_name}" / f"{scenario}_{scale:g}.json"
+    folder = round_name if round_name == "final" else f"round{round_name}"
+    out = Path(__file__).parent / "results" / folder / f"{scenario}_{scale:g}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(em92.to_records(results, scale)))
     print("written", out)
